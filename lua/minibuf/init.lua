@@ -185,15 +185,11 @@ local function render()
 	api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 
 	local n = #S.cands
-	if n == 0 then
-		api.nvim_buf_set_lines(buf, cmd.erow + 1, -1, false, {})
-		return
-	end
-
-	-- How many candidate rows fit below the prompt?
+	-- Fixed candidate area: depends only on config and screen size, never on n.
 	local prompt_rows = api.nvim_win_text_height(win, { end_row = cmd.erow }).all
 	local room = math.max(vim.o.lines - 2 - prompt_rows, 1)
-	local vis = math.min(cfg.max_height, n, room)
+	local rows = math.min(cfg.max_height, room)
+	local vis = math.min(rows, n) -- rows that actually hold a candidate
 
 	if S.sel < S.top then
 		S.top = S.sel
@@ -206,9 +202,13 @@ local function render()
 	local blank = (" "):rep(fn.strdisplaywidth(mk))
 	local width = vim.o.columns - fn.strdisplaywidth(mk) - 1
 	local lines = {}
-	for i = 0, vis - 1 do
+	for i = 0, rows - 1 do
 		local idx = S.top + i
-		lines[#lines + 1] = (idx == S.sel and mk or blank) .. truncate(S.cands[idx], width)
+		if i < vis then
+			lines[#lines + 1] = (idx == S.sel and mk or blank) .. truncate(S.cands[idx], width)
+		else
+			lines[#lines + 1] = "" -- padding
+		end
 	end
 
 	local row = cmd.erow + 1
@@ -240,7 +240,7 @@ local function render()
 	end
 
 	-- "3/42" on the prompt row.
-	local count = ("%d/%d"):format(S.sel, n)
+  local count = ("%d/%d"):format(n == 0 and 0 or S.sel, n)
 	if cfg.count == "right" then
 		api.nvim_buf_set_extmark(buf, ns, cmd.erow, 0, {
 			virt_text = { { count .. " ", "MinibufCount" } },
